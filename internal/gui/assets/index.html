@@ -114,6 +114,7 @@
           </label>
           <button class="btn primary" id="live-up-btn">Start Live Tier (up)</button>
           <button class="btn danger" id="live-down-btn">Stop &amp; Clean (down)</button>
+          <button class="btn secondary" id="live-delete-btn">Delete Estate</button>
         </div>
         <div id="live-msg" class="notice hidden"></div>
         <div id="live-discovery-box" class="subcard" style="margin:10px 0;">
@@ -223,12 +224,17 @@
               <option value="dr">dr</option>
             </select>
           </label>
-          <label>Upload posture.dsse.json
+          <label>Saved Posture in Estate Folder (auto-loaded)
+            <select id="grade-saved-select">
+              <option value="">(checking estate folder...)</option>
+            </select>
+          </label>
+          <label>Or Upload posture.dsse.json
             <input type="file" id="grade-file" accept=".json" />
           </label>
         </div>
-        <label class="full-label">Or paste <code>posture.dsse.json</code> content
-          <textarea id="grade-textarea" rows="7" placeholder='{"payloadType":"application/vnd.g1163rt.muster.posture.v1+json","payload":"...","signatures":[...]}'></textarea>
+        <label class="full-label">Or paste <code>posture.dsse.json</code> content (leave blank to auto-load the selected saved posture file above)
+          <textarea id="grade-textarea" rows="5" placeholder='Leave blank to auto-load posture.dsse.json from the estate folder, or paste DSSE JSON here...'></textarea>
         </label>
         <div class="form-actions">
           <button class="btn primary" id="grade-run-btn">Run Grade</button>

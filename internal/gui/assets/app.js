@@ -22,6 +22,7 @@ function initTabs() {
       document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
       if (btn.dataset.tab === "live") loadLiveStatus();
       if (btn.dataset.tab === "explorer") loadExplorer();
+      if (btn.dataset.tab === "grade") loadGradePostures();
     });
   });
 }
@@ -211,6 +212,21 @@ document.getElementById("live-down-btn").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("live-delete-btn").addEventListener("click", async () => {
+  const name = document.getElementById("live-estate-select").value;
+  if (!name) return;
+  if (!confirm(`Tear down and permanently delete estate "${name}" from disk?`)) return;
+  showLiveMsg(`Deleting estate ${name}...`);
+  try {
+    await api(`/api/estates/${encodeURIComponent(name)}/delete`, { method: "POST" });
+    showLiveMsg(`Deleted estate ${name}.`);
+    await refreshEstates();
+    await loadLiveStatus();
+  } catch (e) {
+    showLiveMsg("Delete failed: " + e.message);
+  }
+});
+
 // Tab 3: Estate Explorer
 async function loadExplorer() {
   const name = document.getElementById("exp-estate-select").value;
@@ -276,6 +292,34 @@ function renderExplorerTable() {
 );
 
 // Tab 4: Grade Record
+async function loadGradePostures() {
+  const name = document.getElementById("grade-estate-select").value;
+  const sel = document.getElementById("grade-saved-select");
+  sel.innerHTML = "";
+  if (!name) {
+    sel.innerHTML = `<option value="">(no estate selected)</option>`;
+    return;
+  }
+  try {
+    const res = await api(`/api/estates/${encodeURIComponent(name)}/postures`);
+    const files = res.files || [];
+    if (files.length === 0) {
+      sel.innerHTML = `<option value="">(no *.dsse.json in estate folder yet — upload or paste below)</option>`;
+    } else {
+      files.forEach(f => {
+        const opt = document.createElement("option");
+        opt.value = f;
+        opt.textContent = f;
+        sel.appendChild(opt);
+      });
+    }
+  } catch {
+    sel.innerHTML = `<option value="">(could not list posture files)</option>`;
+  }
+}
+
+document.getElementById("grade-estate-select").addEventListener("change", loadGradePostures);
+
 document.getElementById("grade-file").addEventListener("change", async ev => {
   const f = ev.target.files[0];
   if (!f) return;
@@ -285,16 +329,21 @@ document.getElementById("grade-file").addEventListener("change", async ev => {
 document.getElementById("grade-run-btn").addEventListener("click", async () => {
   const name = document.getElementById("grade-estate-select").value;
   const win = document.getElementById("grade-window-select").value;
+  const savedFile = document.getElementById("grade-saved-select").value;
   const rec = document.getElementById("grade-textarea").value.trim();
-  if (!name || !rec) {
-    alert("Select an estate and provide posture.dsse.json content.");
+  if (!name) {
+    alert("Select an estate first.");
+    return;
+  }
+  if (!rec && !savedFile) {
+    alert("No saved posture.dsse.json found in the estate folder. Run muster scan first, upload a file, or paste DSSE JSON.");
     return;
   }
   try {
     const rep = await api(`/api/estates/${encodeURIComponent(name)}/grade`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ record: rec, at: win }),
+      body: JSON.stringify({ record: rec, record_file: savedFile, at: win }),
     });
     lastGradeReport = rep;
     document.getElementById("grade-result").classList.remove("hidden");

@@ -191,6 +191,22 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		}
 
 		switch action {
+		case "delete":
+			if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+				writeErr(w, http.StatusMethodNotAllowed, "POST or DELETE required")
+				return
+			}
+			_, _ = factory.Down(r.Context(), estateDir)
+			if err := os.RemoveAll(estateDir); err != nil {
+				writeErr(w, http.StatusInternalServerError, "remove estate dir: "+err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"status": "deleted", "name": name})
+
+		case "postures":
+			files := findPostureFiles(estateDir)
+			writeJSON(w, http.StatusOK, map[string]any{"files": files})
+
 		case "truth":
 			raw, err := os.ReadFile(filepath.Join(estateDir, "truth.json"))
 			if err != nil {
@@ -306,17 +322,28 @@ func NewHandler(cfg Config) (http.Handler, error) {
 				return
 			}
 			var req struct {
-				Record    string `json:"record"`
-				At        string `json:"at"`
-				VerifyKey string `json:"verify_key"`
+				Record     string `json:"record"`
+				RecordFile string `json:"record_file"`
+				At         string `json:"at"`
+				VerifyKey  string `json:"verify_key"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 				writeErr(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 				return
 			}
-			if strings.TrimSpace(req.Record) == "" {
-				writeErr(w, http.StatusBadRequest, "posture.dsse.json content is required")
-				return
+			recBytes := []byte(strings.TrimSpace(req.Record))
+			if len(recBytes) == 0 {
+				// Auto-load from estate directory (explicit record_file or default posture.dsse.json)
+				fname := filepath.Base(strings.TrimSpace(req.RecordFile))
+				if fname == "" || fname == "." || fname == "/" {
+					fname = "posture.dsse.json"
+				}
+				loaded, err := os.ReadFile(filepath.Join(estateDir, fname))
+				if err != nil {
+					writeErr(w, http.StatusBadRequest, fmt.Sprintf("no posture JSON provided and %s not found in estate directory (run muster scan first or upload a file)", fname))
+					return
+				}
+				recBytes = loaded
 			}
 			win, err := model.ParseWindow(req.At)
 			if err != nil {
@@ -328,7 +355,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 				writeErr(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			rep, err := grader.GradeBytes([]byte(req.Record), truthBytes, grader.Options{
+			rep, err := grader.GradeBytes(recBytes, truthBytes, grader.Options{
 				Window:        win,
 				VerifyKeyPath: req.VerifyKey,
 			})
@@ -405,6 +432,21 @@ func listEstates(estatesDir string) ([]estateListItem, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+func findPostureFiles(estateDir string) []string {
+	entries, err := os.ReadDir(estateDir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".dsse.json") {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func resolveEstateDir(estatesDir, id string) string {
