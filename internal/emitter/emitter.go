@@ -44,6 +44,8 @@ func DefaultEmitters() []Emitter {
 		&LiveEmitter{},
 		&FixtureEmitter{},
 		&DormantEmitter{},
+		&SoftwareEmitter{},
+		&DeclaredEmitter{},
 		&ScopeEmitter{},
 		&TruthEmitter{},
 		&DocsEmitter{},

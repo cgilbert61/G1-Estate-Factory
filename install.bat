@@ -9,6 +9,8 @@ set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 if "%ESTATE_HOST_DIR%"=="" set "ESTATE_HOST_DIR=%USERPROFILE%\.g1-estate-factory\estates"
 if not exist "%ESTATE_HOST_DIR%" mkdir "%ESTATE_HOST_DIR%"
+if "%G1_DISCOVERY_HOST_DIR%"=="" set "G1_DISCOVERY_HOST_DIR=%USERPROFILE%\.g1\estates"
+if not exist "%G1_DISCOVERY_HOST_DIR%" mkdir "%G1_DISCOVERY_HOST_DIR%"
 
 echo [1/3] Building custom live-tier images (tls-server + ssh-server + nginx-openssl)...
 docker build -t g1-estate-factory/tls-server:local -f "%SCRIPT_DIR%\images\tls-server\Dockerfile" "%SCRIPT_DIR%"
@@ -29,6 +31,7 @@ if errorlevel 1 (
 
 echo [2/3] Starting G1 Estate Factory GUI via Docker Compose on http://localhost:8090 ...
 set "ESTATE_HOST_DIR=%ESTATE_HOST_DIR:\=/%"
+set "G1_DISCOVERY_HOST_DIR=%G1_DISCOVERY_HOST_DIR:\=/%"
 docker compose -f "%SCRIPT_DIR%\docker-compose.yml" up -d --build
 if errorlevel 1 (
     echo [ERROR] docker compose up failed.

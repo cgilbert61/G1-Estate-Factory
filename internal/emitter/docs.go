@@ -36,7 +36,27 @@ func (e *DocsEmitter) Emit(ctx *Context) error {
 		sum.TotalAssets, sum.ByTier["live"], sum.ByTier["fixture"], sum.ByTier["dormant"])
 	fmt.Fprintf(&b, "| Expected Classes | `hybrid`: %d, `classical-only`: %d, `unknown`: %d, `pqc`: %d |\n",
 		sum.ByClass["hybrid"], sum.ByClass["classical-only"], sum.ByClass["unknown"], sum.ByClass["pqc"])
-	fmt.Fprintf(&b, "| Planted Divergences (`linked_to`) | **%d** |\n\n", sum.DivergentCount)
+	fmt.Fprintf(&b, "| Planted Divergences (`linked_to`) | **%d** |\n", sum.DivergentCount)
+	fmt.Fprintf(&b, "| Fault Campaigns | **%d** |\n", sum.CampaignCount)
+	fmt.Fprintf(&b, "| Software SBOMs (`software/`) | **%d** hosts (%d packages, **%d** vulnerable) |\n",
+		sum.SoftwareHosts, sum.TotalPackages, sum.VulnerablePackages)
+	fmt.Fprintf(&b, "| Declared CMDB (`declared.json`) | **%d** seeded declaration errors |\n\n", sum.DeclarationErrors)
+
+	if len(p.Campaigns) > 0 {
+		fmt.Fprintf(&b, "## Correlated Fault Campaigns\n\n")
+		for _, c := range p.Campaigns {
+			fmt.Fprintf(&b, "- **%s** (`%s`, unit `%s`, **%d** affected): %s\n", c.Title, c.ID, c.Unit, c.AffectedCount, c.Description)
+		}
+		fmt.Fprintf(&b, "\n")
+	}
+
+	if len(p.DriftEvents) > 0 {
+		fmt.Fprintf(&b, "## Epoch Sequence Drift (`--epochs`, offset +%dd)\n\n", p.EpochOffsetDays)
+		for _, ev := range p.DriftEvents {
+			fmt.Fprintf(&b, "- `[%s]` %s\n", ev.Kind, ev.Description)
+		}
+		fmt.Fprintf(&b, "\n")
+	}
 
 	fmt.Fprintf(&b, "## Business Units & PKI Hierarchy\n\n")
 	fmt.Fprintf(&b, "- **CAs generated:** %d (%d business units)\n", len(p.CAs), len(p.Units))

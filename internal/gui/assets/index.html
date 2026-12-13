@@ -70,6 +70,9 @@
           <label>Epoch (YYYY-MM-DD, optional)
             <input type="text" id="b-epoch" placeholder="default: today UTC" />
           </label>
+          <label>Epoch Sequence (--epochs, optional)
+            <input type="text" id="b-epochs" placeholder="e.g. 0,30,90" />
+          </label>
           <label>Base Port
             <input type="number" id="b-baseport" value="18000" min="1024" max="60000" />
           </label>
@@ -113,6 +116,11 @@
           <button class="btn danger" id="live-down-btn">Stop &amp; Clean (down)</button>
         </div>
         <div id="live-msg" class="notice hidden"></div>
+        <div id="live-discovery-box" class="subcard" style="margin:10px 0;">
+          <strong>Local Discovery Descriptor (<code>~/.g1/estates/&lt;id&gt;.json</code>):</strong>
+          <span id="live-discovery-status" class="pill">checking...</span>
+          <div id="live-discovery-detail" class="hint" style="margin:6px 0 0;"></div>
+        </div>
         <div class="kpi-row" id="live-schedule-kpis"></div>
 
         <h3>Running Containers</h3>
@@ -171,13 +179,28 @@
             <h3>Planted Divergences (<code>linked_to</code>)</h3>
             <ul id="exp-div-list" class="ca-list"></ul>
           </div>
+          <div class="subcard">
+            <h3>Fault Campaigns</h3>
+            <ul id="exp-camp-list" class="ca-list"></ul>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="subcard">
+            <h3>Software SBOMs (<code>software/</code>)</h3>
+            <ul id="exp-sw-list" class="ca-list"></ul>
+          </div>
+          <div class="subcard">
+            <h3>Declared CMDB Errors (<code>declared.json</code>)</h3>
+            <ul id="exp-decl-list" class="ca-list"></ul>
+          </div>
         </div>
 
         <h3>Ground-Truth Assets (<span id="exp-count">0</span>)</h3>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>ID</th><th>Tier</th><th>Scope ID</th><th>Target</th><th>Category</th><th>Role / Unit</th><th>Class</th><th>NotAfter</th><th>Faults</th></tr>
+              <tr><th>ID</th><th>Tier</th><th>Scope ID</th><th>Target</th><th>Category</th><th>Role / Unit</th><th>Class</th><th>Campaign</th><th>NotAfter</th><th>Faults</th></tr>
             </thead>
             <tbody id="exp-assets-body"></tbody>
           </table>
@@ -227,6 +250,10 @@
           <div class="subcard">
             <h4>By Expected Class</h4>
             <table><thead><tr><th>Class</th><th>Total</th><th>Found</th><th>Missed</th><th>Misclassified</th></tr></thead><tbody id="grade-class-body"></tbody></table>
+          </div>
+          <div class="subcard">
+            <h4>By Fault Campaign</h4>
+            <table><thead><tr><th>Campaign</th><th>Total</th><th>Found</th><th>Missed</th><th>Misclassified</th></tr></thead><tbody id="grade-campaign-body"></tbody></table>
           </div>
         </div>
         <h4>Per-Finding Results</h4>

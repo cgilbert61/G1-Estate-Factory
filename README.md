@@ -23,7 +23,17 @@ go build -mod=vendor -o estate-factory ./cmd/estate-factory
   --base-port 18000 \
   --out ./estates/meridian-fin
 
-# 2. Bring up live-tier containers (daytime | overnight | dr)
+# 1b. Or generate a multi-epoch sequence (--epochs 0,30,90) with deterministic drift
+./estate-factory build \
+  --size mid \
+  --industry financial \
+  --seed meridian-01 \
+  --epoch 2026-06-15 \
+  --epochs 0,30,90 \
+  --base-port 18000 \
+  --out ./estates/meridian-seq
+
+# 2. Bring up live-tier containers (daytime | overnight | dr) — also writes ~/.g1/estates/<id>.json
 ./estate-factory up --dir ./estates/meridian-fin --at daytime
 
 # 3. Scan with G1 Muster (zero hand edits)
@@ -62,12 +72,15 @@ CLI / Embedded Web GUI (build / up / down / grade / gui)
       -> EstatePlan (pure, deterministic IR — zero I/O, zero key bytes)
           -> PKI & Materializer (Root + Intermediate CAs, acquired subsidiary CA, leaf certs)
           -> Pluggable Emitters:
-              live/     docker-compose.yml + live-configs/ (slim Go TLS, OpenSSH >= 9.9, stock OpenSSL/nginx)
-              fixture/  hosts/<id>/etc/{ssl,pki,ssh,nginx,apache2,haproxy,...}
-              dormant/  artifacts/ (.p12/.pfx, .kubeconfig, cert-store, orphan keys, expired certs, HSM refs)
-              scope     scope.json (exact G1-Muster ScopeDeclaration with linked_to)
-              truth     truth.json (ground truth with absolute notBefore/notAfter & epoch)
-              docs      ESTATE.md
+              live/      docker-compose.yml + live-configs/ (slim Go TLS, OpenSSH >= 9.9, stock OpenSSL/nginx)
+              fixture/   hosts/<id>/etc/{ssl,pki,ssh,nginx,apache2,haproxy,...}
+              dormant/   artifacts/ (.p12/.pfx, .kubeconfig, cert-store, orphan keys, expired certs, HSM refs)
+              software/  software/<id>.sbom.json (synthetic PURL SBOM manifests + live container sbom.json)
+              declared/  declared.json (synthetic CMDB claims with seeded declaration errors)
+              scope      scope.json (exact G1-Muster ScopeDeclaration with linked_to)
+              truth      truth.json (versioned v2.0 contract — see truth.schema.json & docs/TRUTH_SPEC.md)
+              docs       ESTATE.md
+          -> Local Discovery: ~/.g1/estates/<estate-id>.json written on `up` (paths only, no truth data) and removed on `down`
           -> [v2 hook] cloud/ emitter extension point (wired into Muster CloudScope.EndpointURL)
 ```
 

@@ -11,9 +11,11 @@ services:
     environment:
       - ESTATE_HOST_DIR=${ESTATE_HOST_DIR:-./estates}
       - ESTATE_CONTAINER_DIR=/estates
+      - G1_ESTATES_DISCOVERY_DIR=/g1-estates
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${ESTATE_HOST_DIR:-./estates}:/estates
+      - ${G1_DISCOVERY_HOST_DIR:-~/.g1/estates}:/g1-estates
     command:
       - "gui"
       - "--listen"

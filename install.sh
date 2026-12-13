@@ -7,7 +7,8 @@ echo "========================================================================"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export ESTATE_HOST_DIR="${ESTATE_HOST_DIR:-${SCRIPT_DIR}/estates}"
-mkdir -p "${ESTATE_HOST_DIR}"
+export G1_DISCOVERY_HOST_DIR="${G1_DISCOVERY_HOST_DIR:-${HOME}/.g1/estates}"
+mkdir -p "${ESTATE_HOST_DIR}" "${G1_DISCOVERY_HOST_DIR}"
 
 echo "[1/3] Building custom live-tier images (tls-server + ssh-server)..."
 docker build -t g1-estate-factory/tls-server:local -f "${SCRIPT_DIR}/images/tls-server/Dockerfile" "${SCRIPT_DIR}"

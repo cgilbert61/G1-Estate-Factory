@@ -9,6 +9,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cgilbert61/G1-Estate-Factory/internal/grader"
@@ -58,7 +61,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, `G1 Estate Factory %s — Synthetic Enterprise Cryptographic Estate Generator & Grader
 
 Usage:
-  estate-factory build  --size <small|mid|fortune500> --industry <financial|healthcare|federal|retail|manufacturing|tech|generic> --seed <name-or-number> [--hygiene <well-run|typical|neglected>] [--live-cap <n>] [--epoch <YYYY-MM-DD>] [--base-port <n>] --out <dir>
+  estate-factory build  --size <small|mid|fortune500> --industry <financial|healthcare|federal|retail|manufacturing|tech|generic> --seed <name-or-number> [--hygiene <well-run|typical|neglected>] [--live-cap <n>] [--epoch <YYYY-MM-DD>] [--epochs <d1,d2,...>] [--base-port <n>] --out <dir>
   estate-factory up     --dir <estate-dir> [--at <daytime|overnight|dr>]
   estate-factory down   --dir <estate-dir>
   estate-factory grade  --record <posture.dsse.json> --truth <truth.json> [--at <daytime|overnight|dr>] [--verify-key <path>] [--format <human|json>]
@@ -76,6 +79,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	hygieneStr := fs.String("hygiene", "", "optional hygiene override: well-run | typical | neglected")
 	liveCap := fs.Int("live-cap", 0, "optional live container cap override")
 	epoch := fs.String("epoch", "", "optional fixed epoch date YYYY-MM-DD (defaults to today 00:00:00Z)")
+	epochsStr := fs.String("epochs", "", "optional comma-separated epoch offsets in days (e.g. 0,30,90) to build sibling estates with drift")
 	basePort := fs.Int("base-port", 18000, "base localhost port for live tier")
 	outDir := fs.String("out", "", "output directory for generated estate (required)")
 	estateName := fs.String("name", "", "optional custom estate name")
@@ -87,7 +91,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	plan, err := factory.Build(factory.BuildConfig{
+	buildCfg := factory.BuildConfig{
 		Size:       model.Size(*sizeStr),
 		Industry:   model.Industry(*indStr),
 		Seed:       *seed,
@@ -97,7 +101,30 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		BasePort:   *basePort,
 		OutDir:     *outDir,
 		EstateName: *estateName,
-	})
+	}
+
+	if strings.TrimSpace(*epochsStr) != "" {
+		offsets, err := parseEpochOffsets(*epochsStr)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 2
+		}
+		plans, err := factory.BuildSequence(buildCfg, offsets)
+		if err != nil {
+			fmt.Fprintf(stderr, "build sequence failed: %v\n", err)
+			return 1
+		}
+		absOut, _ := filepath.Abs(*outDir)
+		fmt.Fprintf(stdout, "Built %d sibling epoch estates under %s:\n", len(plans), absOut)
+		for i, p := range plans {
+			fmt.Fprintf(stdout, "  epoch-%d (%s): epoch=%s ports=%d-%d assets=%d campaigns=%d drift_events=%d\n",
+				offsets[i], p.EstateName, p.Epoch, p.BasePort, p.BasePort+len(p.LiveNodes)-1,
+				p.Truth.Summary.TotalAssets, p.Truth.Summary.CampaignCount, len(p.DriftEvents))
+		}
+		return 0
+	}
+
+	plan, err := factory.Build(buildCfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "build failed: %v\n", err)
 		return 1
@@ -113,9 +140,30 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		sum.TotalAssets, sum.ByTier["live"], sum.ByTier["fixture"], sum.ByTier["dormant"])
 	fmt.Fprintf(stdout, "  Classes:     hybrid=%d classical-only=%d unknown=%d pqc=%d\n",
 		sum.ByClass["hybrid"], sum.ByClass["classical-only"], sum.ByClass["unknown"], sum.ByClass["pqc"])
-	fmt.Fprintf(stdout, "  Divergences: %d linked_to pairs\n", sum.DivergentCount)
+	fmt.Fprintf(stdout, "  Campaigns:   %d | Divergences: %d | Software SBOMs: %d (%d vuln pkgs) | CMDB Errors: %d\n",
+		sum.CampaignCount, sum.DivergentCount, sum.SoftwareHosts, sum.VulnerablePackages, sum.DeclarationErrors)
 	fmt.Fprintf(stdout, "  Port pool:   127.0.0.1:%d-%d\n", plan.BasePort, plan.BasePort+len(plan.LiveNodes)-1)
 	return 0
+}
+
+func parseEpochOffsets(raw string) ([]int, error) {
+	parts := strings.Split(raw, ",")
+	var out []int
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return nil, fmt.Errorf("invalid --epochs value %q (expected non-negative comma-separated days, e.g. 0,30,90)", raw)
+		}
+		out = append(out, n)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("--epochs requires at least one offset")
+	}
+	return out, nil
 }
 
 func runUp(args []string, stdout, stderr io.Writer) int {
@@ -231,6 +279,19 @@ func printHumanGrade(w io.Writer, rep *grader.Report) {
 		tc := rep.ByClass[cls]
 		fmt.Fprintf(w, "  %-15s total=%-4d found=%-4d missed=%-4d misclassified=%-4d\n",
 			cls, tc.Total, tc.Found, tc.Missed, tc.Misclassified)
+	}
+	if len(rep.ByCampaign) > 0 {
+		fmt.Fprintf(w, "\nBy Campaign:\n")
+		var campIDs []string
+		for id := range rep.ByCampaign {
+			campIDs = append(campIDs, id)
+		}
+		sort.Strings(campIDs)
+		for _, id := range campIDs {
+			tc := rep.ByCampaign[id]
+			fmt.Fprintf(w, "  %-32s total=%-4d found=%-4d missed=%-4d misclassified=%-4d\n",
+				id, tc.Total, tc.Found, tc.Missed, tc.Misclassified)
+		}
 	}
 	if !rep.Passed {
 		fmt.Fprintf(w, "\nMismatches / Missed Findings:\n")

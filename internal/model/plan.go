@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// TruthSchemaVersion is the versioned contract for truth.json (documented in truth.schema.json & docs/TRUTH_SPEC.md).
+const TruthSchemaVersion = "2.0"
+
 // Size controls the scale of a generated synthetic enterprise estate.
 type Size string
 
@@ -97,17 +100,38 @@ const (
 	DormantHSMRef          DormantKind = "hsm-ref"
 )
 
+// CampaignKind identifies a correlated fault campaign pattern.
+type CampaignKind string
+
+const (
+	CampaignReplicatedMisconfig   CampaignKind = "replicated-misconfig"
+	CampaignExpiredIntermediateCA CampaignKind = "expired-intermediate-ca"
+	CampaignWeakKeygenBatch       CampaignKind = "weak-keygen-batch"
+)
+
+// DeclarationErrorKind classifies seeded CMDB declaration inaccuracies in declared.json.
+type DeclarationErrorKind string
+
+const (
+	DeclErrWrongVersion  DeclarationErrorKind = "wrong-version"
+	DeclErrPhantomHost   DeclarationErrorKind = "phantom-host"
+	DeclErrFalseRenewal  DeclarationErrorKind = "false-renewal"
+	DeclErrOmittedAsset  DeclarationErrorKind = "omitted-asset"
+)
+
 // BuildConfig captures all CLI / GUI parameters for building a synthetic estate.
 type BuildConfig struct {
-	Size       Size     `json:"size"`
-	Industry   Industry `json:"industry"`
-	Seed       string   `json:"seed"`
-	Hygiene    Hygiene  `json:"hygiene,omitempty"`
-	LiveCap    int      `json:"live_cap,omitempty"`
-	Epoch      string   `json:"epoch,omitempty"` // YYYY-MM-DD; defaults to build date 00:00:00Z
-	BasePort   int      `json:"base_port,omitempty"`
-	OutDir     string   `json:"out_dir"`
-	EstateName string   `json:"estate_name,omitempty"`
+	Size            Size     `json:"size"`
+	Industry        Industry `json:"industry"`
+	Seed            string   `json:"seed"`
+	Hygiene         Hygiene  `json:"hygiene,omitempty"`
+	LiveCap         int      `json:"live_cap,omitempty"`
+	Epoch           string   `json:"epoch,omitempty"` // YYYY-MM-DD; defaults to build date 00:00:00Z
+	EpochOffsetDays int      `json:"epoch_offset_days,omitempty"`
+	SequenceID      string   `json:"sequence_id,omitempty"`
+	BasePort        int      `json:"base_port,omitempty"`
+	OutDir          string   `json:"out_dir"`
+	EstateName      string   `json:"estate_name,omitempty"`
 }
 
 // UnitPlan describes a business unit / geographic division in the synthetic enterprise.
@@ -133,6 +157,80 @@ type CAPlan struct {
 	KeySize    int    `json:"key_size"`
 	NotBefore  string `json:"not_before"` // RFC3339
 	NotAfter   string `json:"not_after"`  // RFC3339
+	CampaignID string `json:"campaign_id,omitempty"`
+}
+
+// CampaignPlan describes a correlated fault campaign planted across multiple assets.
+type CampaignPlan struct {
+	ID            string       `json:"id"`
+	Kind          CampaignKind `json:"kind"`
+	Title         string       `json:"title"`
+	Description   string       `json:"description"`
+	Unit          string       `json:"unit"`
+	AffectedCount int          `json:"affected_count"`
+}
+
+// DriftEvent records a deterministic change applied between sibling epochs in --epochs sequences.
+type DriftEvent struct {
+	Kind            string `json:"kind"` // "cert-aging", "incident", "remediation"
+	EpochOffsetDays int    `json:"epoch_offset_days"`
+	AssetID         string `json:"asset_id,omitempty"`
+	Description     string `json:"description"`
+}
+
+// PackageEntry represents a single synthetic PURL software package in software/<host-id>.sbom.json.
+type PackageEntry struct {
+	Name       string `json:"name"`
+	Version    string `json:"version"`
+	PURL       string `json:"purl"`
+	Ecosystem  string `json:"ecosystem"`
+	Vulnerable bool   `json:"vulnerable"`
+	VulnID     string `json:"vuln_id,omitempty"`
+	KEV        bool   `json:"kev,omitempty"`
+	Severity   string `json:"severity,omitempty"`
+}
+
+// HostSoftwarePlan records the planted software manifest for one host or live container.
+type HostSoftwarePlan struct {
+	ScopeID       string         `json:"scope_id"`
+	Tier          Tier           `json:"tier"`
+	RelPath       string         `json:"rel_path"` // e.g. software/host-0001-hsm-broker.sbom.json
+	ContainerName string         `json:"container_name,omitempty"`
+	Packages      []PackageEntry `json:"packages"`
+}
+
+// DeclaredAsset is one CMDB claim entry in declared.json (claims only — never authoritative evidence).
+type DeclaredAsset struct {
+	ID                  string   `json:"id"`
+	ScopeID             string   `json:"scope_id"`
+	Tier                Tier     `json:"tier"`
+	Role                string   `json:"role"`
+	Unit                string   `json:"unit"`
+	Env                 string   `json:"env"`
+	ClaimedClass        string   `json:"claimed_class,omitempty"`
+	ClaimedTLSVersion   string   `json:"claimed_tls_version,omitempty"`
+	ClaimedCertNotAfter string   `json:"claimed_cert_not_after,omitempty"`
+	ClaimedPackages     []string `json:"claimed_packages,omitempty"`
+}
+
+// DeclaredDocument is the top-level structure written to declared.json.
+type DeclaredDocument struct {
+	SchemaVersion string          `json:"schema_version"`
+	ClaimNotice   string          `json:"claim_notice"`
+	EstateName    string          `json:"estate_name"`
+	Epoch         string          `json:"epoch"`
+	Assets        []DeclaredAsset `json:"assets"`
+}
+
+// DeclarationError records a seeded discrepancy between declared.json and ground truth.
+type DeclarationError struct {
+	ID          string               `json:"id"`
+	Kind        DeclarationErrorKind `json:"kind"`
+	AssetID     string               `json:"asset_id"`
+	ScopeID     string               `json:"scope_id"`
+	Claimed     string               `json:"claimed"`
+	Actual      string               `json:"actual"`
+	Description string               `json:"description"`
 }
 
 // LiveNodePlan describes a single live-tier container or closed OT endpoint.
@@ -163,6 +261,7 @@ type LiveNodePlan struct {
 	LinkedTo        string          `json:"linked_to,omitempty"`
 	ConfiguredClass string          `json:"configured_class,omitempty"`
 	ObservedClass   string          `json:"observed_class,omitempty"`
+	CampaignID      string          `json:"campaign_id,omitempty"`
 	Faults          []string        `json:"faults,omitempty"`
 }
 
@@ -184,6 +283,7 @@ type FixtureFilePlan struct {
 	DualRooted     bool     `json:"dual_rooted,omitempty"`
 	NotBefore      string   `json:"not_before,omitempty"`
 	NotAfter       string   `json:"not_after,omitempty"`
+	CampaignID     string   `json:"campaign_id,omitempty"`
 	Faults         []string `json:"faults,omitempty"`
 	LinkedLiveID   string   `json:"linked_live_id,omitempty"`
 	ExpectedClass  string   `json:"expected_class"`
@@ -224,6 +324,7 @@ type DormantArtifactPlan struct {
 	MLDSAPaired    bool        `json:"mldsa_paired,omitempty"`
 	NotBefore      string      `json:"not_before,omitempty"`
 	NotAfter       string      `json:"not_after,omitempty"`
+	CampaignID     string      `json:"campaign_id,omitempty"`
 	ExpectedClass  string      `json:"expected_class"`
 	ExpectedExpose string      `json:"expected_exposure"`
 	Faults         []string    `json:"faults,omitempty"`
@@ -260,41 +361,54 @@ type TruthAsset struct {
 	LinkedTo         string           `json:"linked_to,omitempty"`
 	ConfiguredClass  string           `json:"configured_class,omitempty"`
 	ObservedClass    string           `json:"observed_class,omitempty"`
+	CampaignID       string           `json:"campaign_id,omitempty"`
 	Faults           []string         `json:"faults,omitempty"`
 }
 
 // TruthSummary provides deterministic aggregate counts in truth.json.
 type TruthSummary struct {
-	TotalAssets     int            `json:"total_assets"`
-	ByTier          map[string]int `json:"by_tier"`
-	ByClass         map[string]int `json:"by_class"`
-	ByCategory      map[string]int `json:"by_category"`
-	DivergentCount  int            `json:"divergent_count"`
-	LiveNodes       int            `json:"live_nodes"`
-	FixtureHosts    int            `json:"fixture_hosts"`
-	DormantItems    int            `json:"dormant_items"`
-	CACount         int            `json:"ca_count"`
-	ScheduledCounts map[string]int `json:"scheduled_counts"`
+	TotalAssets        int            `json:"total_assets"`
+	ByTier             map[string]int `json:"by_tier"`
+	ByClass            map[string]int `json:"by_class"`
+	ByCategory         map[string]int `json:"by_category"`
+	ByCampaign         map[string]int `json:"by_campaign,omitempty"`
+	DivergentCount     int            `json:"divergent_count"`
+	LiveNodes          int            `json:"live_nodes"`
+	FixtureHosts       int            `json:"fixture_hosts"`
+	DormantItems       int            `json:"dormant_items"`
+	CACount            int            `json:"ca_count"`
+	CampaignCount      int            `json:"campaign_count"`
+	SoftwareHosts      int            `json:"software_hosts"`
+	TotalPackages      int            `json:"total_packages"`
+	VulnerablePackages int            `json:"vulnerable_packages"`
+	DeclarationErrors  int            `json:"declaration_errors"`
+	ScheduledCounts    map[string]int `json:"scheduled_counts"`
 }
 
-// TruthDocument is the top-level JSON structure written to truth.json.
+// TruthDocument is the top-level versioned JSON structure written to truth.json.
 type TruthDocument struct {
-	SchemaVersion  string       `json:"schema_version"`
-	SyntheticLabel string       `json:"synthetic_label"`
-	EstateName     string       `json:"estate_name"`
-	CompanyName    string       `json:"company_name"`
-	Domain         string       `json:"domain"`
-	Size           Size         `json:"size"`
-	Industry       Industry     `json:"industry"`
-	Seed           string       `json:"seed"`
-	DefaultHygiene Hygiene      `json:"default_hygiene"`
-	Epoch          string       `json:"epoch"` // RFC3339 at 00:00:00Z
-	BasePort       int          `json:"base_port"`
-	LiveCap        int          `json:"live_cap"`
-	Units          []UnitPlan   `json:"units"`
-	CAs            []CAPlan     `json:"cas"`
-	Summary        TruthSummary `json:"summary"`
-	Assets         []TruthAsset `json:"assets"`
+	SchemaVersion     string             `json:"schema_version"`
+	SyntheticLabel    string             `json:"synthetic_label"`
+	EstateName        string             `json:"estate_name"`
+	CompanyName       string             `json:"company_name"`
+	Domain            string             `json:"domain"`
+	Size              Size               `json:"size"`
+	Industry          Industry           `json:"industry"`
+	Seed              string             `json:"seed"`
+	DefaultHygiene    Hygiene            `json:"default_hygiene"`
+	Epoch             string             `json:"epoch"` // RFC3339 at 00:00:00Z
+	EpochOffsetDays   int                `json:"epoch_offset_days,omitempty"`
+	SequenceID        string             `json:"sequence_id,omitempty"`
+	BasePort          int                `json:"base_port"`
+	LiveCap           int                `json:"live_cap"`
+	Units             []UnitPlan         `json:"units"`
+	CAs               []CAPlan           `json:"cas"`
+	Campaigns         []CampaignPlan     `json:"campaigns,omitempty"`
+	DriftEvents       []DriftEvent       `json:"drift_events,omitempty"`
+	Summary           TruthSummary       `json:"summary"`
+	Assets            []TruthAsset       `json:"assets"`
+	Software          []HostSoftwarePlan `json:"software,omitempty"`
+	DeclarationErrors []DeclarationError `json:"declaration_errors,omitempty"`
 }
 
 // EstatePlan is the pure, deterministic Intermediate Representation (zero I/O, zero key bytes).
@@ -308,14 +422,41 @@ type EstatePlan struct {
 	Seed             string                `json:"seed"`
 	DefaultHygiene   Hygiene               `json:"default_hygiene"`
 	Epoch            string                `json:"epoch"`
+	EpochOffsetDays  int                   `json:"epoch_offset_days,omitempty"`
+	SequenceID       string                `json:"sequence_id,omitempty"`
 	BasePort         int                   `json:"base_port"`
 	LiveCap          int                   `json:"live_cap"`
 	Units            []UnitPlan            `json:"units"`
 	CAs              []CAPlan              `json:"cas"`
+	Campaigns        []CampaignPlan        `json:"campaigns,omitempty"`
+	DriftEvents      []DriftEvent          `json:"drift_events,omitempty"`
 	LiveNodes        []LiveNodePlan        `json:"live_nodes"`
 	FixtureHosts     []FixtureHostPlan     `json:"fixture_hosts"`
 	DormantArtifacts []DormantArtifactPlan `json:"dormant_artifacts"`
+	Software         []HostSoftwarePlan    `json:"software,omitempty"`
+	Declared         DeclaredDocument      `json:"declared"`
+	DeclarationErrs  []DeclarationError    `json:"declaration_errors,omitempty"`
 	Truth            TruthDocument         `json:"truth"`
+}
+
+// DiscoveryDescriptor is written to ~/.g1/estates/<estate-id>.json on `up` and removed on `down`.
+// Contains paths only — NEVER embedded truth data.
+type DiscoveryDescriptor struct {
+	SchemaVersion string            `json:"schema_version"`
+	EstateID      string            `json:"estate_id"`
+	EstateName    string            `json:"estate_name"`
+	Size          Size              `json:"size"`
+	Industry      Industry          `json:"industry"`
+	Seed          string            `json:"seed"`
+	Epoch         string            `json:"epoch"`
+	EstateDir     string            `json:"estate_dir"`
+	ScopePath     string            `json:"scope_path"`
+	DeclaredPath  string            `json:"declared_path"`
+	SoftwareDir   string            `json:"software_dir"`
+	TruthPath     string            `json:"truth_path"`
+	Window        ScheduleWindow    `json:"window"`
+	Profiles      []ScheduleProfile `json:"profiles"`
+	UpAt          string            `json:"up_at"`
 }
 
 // ValidSizes returns all supported estate sizes.

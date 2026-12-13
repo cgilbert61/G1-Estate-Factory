@@ -75,6 +75,7 @@ document.getElementById("build-form").addEventListener("submit", async ev => {
       hygiene: document.getElementById("b-hygiene").value,
       live_cap: parseInt(document.getElementById("b-livecap").value || "0", 10) || 0,
       epoch: document.getElementById("b-epoch").value.trim(),
+      epochs: document.getElementById("b-epochs").value.trim(),
       base_port: parseInt(document.getElementById("b-baseport").value || "18000", 10) || 18000,
     };
     const res = await api("/api/build", {
@@ -84,15 +85,22 @@ document.getElementById("build-form").addEventListener("submit", async ev => {
     });
     document.getElementById("build-result").classList.remove("hidden");
     document.getElementById("build-muster-cmd").textContent = res.muster_cmd;
-    document.getElementById("build-md").textContent = res.estate_md;
+    let mdText = res.estate_md;
+    if (res.siblings && res.siblings.length > 0) {
+      mdText = `=== EPOCH SEQUENCE (${res.siblings.length} sibling estates) ===\n` +
+        res.siblings.map(sb => `  - ${sb.id} | epoch=${sb.epoch} | base_port=${sb.base_port} | drift_events=${(sb.drift_events || []).length}`).join("\n") +
+        "\n\n" + mdText;
+    }
+    document.getElementById("build-md").textContent = mdText;
     const s = res.summary;
     document.getElementById("build-kpis").innerHTML = `
       <div class="kpi"><div class="val">${s.total_assets}</div><div class="lbl">Total Assets</div></div>
       <div class="kpi"><div class="val">${s.by_tier.live || 0}</div><div class="lbl">Live Tier</div></div>
       <div class="kpi"><div class="val">${s.by_tier.fixture || 0}</div><div class="lbl">Fixture Tier</div></div>
       <div class="kpi"><div class="val">${s.by_tier.dormant || 0}</div><div class="lbl">Dormant Tier</div></div>
-      <div class="kpi"><div class="val">${s.by_class.hybrid || 0}</div><div class="lbl">Hybrid</div></div>
-      <div class="kpi"><div class="val">${s.by_class["classical-only"] || 0}</div><div class="lbl">Classical-Only</div></div>
+      <div class="kpi"><div class="val">${s.campaign_count || 0}</div><div class="lbl">Campaigns</div></div>
+      <div class="kpi"><div class="val">${s.vulnerable_packages || 0}/${s.total_packages || 0}</div><div class="lbl">Vuln SBOM Pkgs</div></div>
+      <div class="kpi"><div class="val">${s.declaration_errors || 0}</div><div class="lbl">CMDB Errors</div></div>
       <div class="kpi"><div class="val">${s.divergent_count || 0}</div><div class="lbl">Divergences</div></div>
     `;
     await refreshEstates(res.name);
@@ -115,6 +123,17 @@ async function loadLiveStatus() {
   if (!name) return;
   try {
     const st = await api(`/api/estates/${encodeURIComponent(name)}/status`);
+    const ds = document.getElementById("live-discovery-status");
+    const dd = document.getElementById("live-discovery-detail");
+    if (st.discovery) {
+      ds.className = "pill ok";
+      ds.textContent = `REGISTERED (${st.discovery.window})`;
+      dd.innerHTML = `Path: <code>${esc(st.discovery_path)}</code> &middot; UpAt: <code>${esc(st.discovery.up_at)}</code> &middot; Scope: <code>${esc(st.discovery.scope_path)}</code>`;
+    } else {
+      ds.className = "pill";
+      ds.textContent = "NOT REGISTERED (down)";
+      dd.textContent = st.discovery_path ? `Will be written to ${st.discovery_path} on up.` : "";
+    }
     const sc = st.schedules || {};
     document.getElementById("live-schedule-kpis").innerHTML = `
       <div class="kpi"><div class="val">${(st.containers || []).length}</div><div class="lbl">Active Containers</div></div>
@@ -203,6 +222,18 @@ async function loadExplorer() {
   const divs = (currentTruth.assets || []).filter(a => a.divergent && a.tier === "live");
   document.getElementById("exp-div-list").innerHTML = divs.length === 0 ? "<li>None</li>" :
     divs.map(d => `<li><code>${esc(d.target)}</code> &rarr; <code>${esc(d.linked_to)}</code> (configured: <strong>${esc(d.configured_class)}</strong> vs observed: <strong>${esc(d.observed_class)}</strong>)</li>`).join("");
+  const camps = currentTruth.campaigns || [];
+  document.getElementById("exp-camp-list").innerHTML = camps.length === 0 ? "<li>None</li>" :
+    camps.map(c => `<li><strong>${esc(c.id)}</strong> (${esc(c.kind)}, ${c.affected_count} affected) — ${esc(c.title)}</li>`).join("");
+  const sw = currentTruth.software || [];
+  document.getElementById("exp-sw-list").innerHTML = sw.length === 0 ? "<li>None</li>" :
+    sw.slice(0, 60).map(h => {
+      const vulns = (h.packages || []).filter(p => p.vulnerable);
+      return `<li><code>${esc(h.rel_path)}</code> (${esc(h.tier)}) — ${(h.packages || []).length} pkgs, <strong>${vulns.length} vulnerable</strong>${vulns.length ? " (" + vulns.map(v => esc(v.vuln_id)).join(", ") + ")" : ""}</li>`;
+    }).join("");
+  const decls = currentTruth.declaration_errors || [];
+  document.getElementById("exp-decl-list").innerHTML = decls.length === 0 ? "<li>None</li>" :
+    decls.slice(0, 60).map(e => `<li><span class="pill err">${esc(e.kind)}</span> <code>${esc(e.asset_id)}</code> — claimed <code>${esc(e.claimed)}</code> vs actual <code>${esc(e.actual)}</code></li>`).join("");
   renderExplorerTable();
 }
 
@@ -233,6 +264,7 @@ function renderExplorerTable() {
       <td>${esc(a.category)}</td>
       <td>${esc(a.role)} / ${esc(a.unit)}</td>
       <td><span class="pill ${a.expected_class === "hybrid" ? "ok" : a.expected_class === "unknown" ? "err" : "warn"}">${esc(a.expected_class)}</span></td>
+      <td>${a.campaign_id ? `<code>${esc(a.campaign_id)}</code>` : ""}</td>
       <td>${esc(a.not_after || "")}</td>
       <td>${(a.faults || []).map(f => `<span class="pill err">${esc(f)}</span>`).join(" ")}</td>
     </tr>`).join("");
@@ -285,6 +317,10 @@ document.getElementById("grade-run-btn").addEventListener("click", async () => {
       const c = rep.by_class[k] || { total:0, found:0, missed:0, misclassified:0 };
       return `<tr><td>${k}</td><td>${c.total}</td><td>${c.found}</td><td>${c.missed}</td><td>${c.misclassified}</td></tr>`;
     }).join("");
+    const campEntries = Object.entries(rep.by_campaign || {});
+    document.getElementById("grade-campaign-body").innerHTML = campEntries.length === 0
+      ? `<tr><td colspan="5">No campaign-tagged assets in truth.</td></tr>`
+      : campEntries.map(([id, c]) => `<tr><td><code>${esc(id)}</code></td><td>${c.total}</td><td>${c.found}</td><td>${c.missed}</td><td>${c.misclassified}</td></tr>`).join("");
     document.getElementById("grade-items-body").innerHTML = (rep.items || []).slice(0, 500).map(it => `
       <tr>
         <td><span class="pill ${it.status === "found" ? "ok" : "err"}">${esc(it.status)}</span></td>

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cgilbert61/G1-Estate-Factory/internal/grader"
@@ -81,6 +82,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 			Hygiene    string `json:"hygiene"`
 			LiveCap    int    `json:"live_cap"`
 			Epoch      string `json:"epoch"`
+			Epochs     string `json:"epochs"`
 			BasePort   int    `json:"base_port"`
 			EstateName string `json:"estate_name"`
 		}
@@ -94,7 +96,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		}
 		outDir := filepath.Join(cfg.EstatesDir, slug)
 
-		plan, err := factory.Build(factory.BuildConfig{
+		buildCfg := factory.BuildConfig{
 			Size:       model.Size(req.Size),
 			Industry:   model.Industry(req.Industry),
 			Seed:       req.Seed,
@@ -104,7 +106,55 @@ func NewHandler(cfg Config) (http.Handler, error) {
 			BasePort:   req.BasePort,
 			OutDir:     outDir,
 			EstateName: slug,
-		})
+		}
+
+		if strings.TrimSpace(req.Epochs) != "" {
+			var offsets []int
+			for _, part := range strings.Split(req.Epochs, ",") {
+				part = strings.TrimSpace(part)
+				if part == "" {
+					continue
+				}
+				n, err := strconv.Atoi(part)
+				if err != nil || n < 0 {
+					writeErr(w, http.StatusBadRequest, "invalid epochs list (use comma-separated non-negative days like 0,30,90)")
+					return
+				}
+				offsets = append(offsets, n)
+			}
+			plans, err := factory.BuildSequence(buildCfg, offsets)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			firstDir := filepath.Join(outDir, fmt.Sprintf("epoch-%d", offsets[0]))
+			mdBytes, _ := os.ReadFile(filepath.Join(firstDir, "ESTATE.md"))
+			displayFirst := strings.ReplaceAll(runtime.ResolveVolumeRoot(firstDir), "\\", "/")
+			musterCmd := fmt.Sprintf(`muster scan --scope "%s/scope.json" --out "%s/posture.dsse.json"`, displayFirst, displayFirst)
+			siblings := make([]map[string]any, 0, len(plans))
+			for i, p := range plans {
+				siblings = append(siblings, map[string]any{
+					"id":           fmt.Sprintf("%s__epoch-%d", slug, offsets[i]),
+					"offset_days":  offsets[i],
+					"epoch":        p.Epoch,
+					"base_port":    p.BasePort,
+					"drift_events": p.DriftEvents,
+					"summary":      p.Truth.Summary,
+				})
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"name":       fmt.Sprintf("%s__epoch-%d", slug, offsets[0]),
+				"out_dir":    displayFirst,
+				"estate_md":  string(mdBytes),
+				"summary":    plans[0].Truth.Summary,
+				"muster_cmd": musterCmd,
+				"truth":      plans[0].Truth,
+				"siblings":   siblings,
+			})
+			return
+		}
+
+		plan, err := factory.Build(buildCfg)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
@@ -134,7 +184,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		}
 		name := sanitizeDirName(parts[0])
 		action := parts[1]
-		estateDir := filepath.Join(cfg.EstatesDir, name)
+		estateDir := resolveEstateDir(cfg.EstatesDir, name)
 		if _, err := os.Stat(filepath.Join(estateDir, "truth.json")); err != nil {
 			writeErr(w, http.StatusNotFound, fmt.Sprintf("estate %q not found", name))
 			return
@@ -199,12 +249,15 @@ func NewHandler(cfg Config) (http.Handler, error) {
 					LinkedTo: a.LinkedTo,
 				})
 			}
+			disc, discPath, _ := runtime.ReadDiscovery(estateDir)
 			writeJSON(w, http.StatusOK, map[string]any{
-				"name":       name,
-				"containers": containers,
-				"docker_err": errMsg,
-				"ports":      ports,
-				"schedules":  truth.Summary.ScheduledCounts,
+				"name":           name,
+				"containers":     containers,
+				"docker_err":     errMsg,
+				"ports":          ports,
+				"schedules":      truth.Summary.ScheduledCounts,
+				"discovery":      disc,
+				"discovery_path": discPath,
 			})
 
 		case "up":
@@ -312,18 +365,14 @@ func listEstates(estatesDir string) ([]estateListItem, error) {
 		return nil, err
 	}
 	var out []estateListItem
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		dir := filepath.Join(estatesDir, e.Name())
+	addEstate := func(id, dir string) {
 		truth, err := loadTruth(dir)
 		if err != nil {
-			continue
+			return
 		}
 		displayOut := strings.ReplaceAll(runtime.ResolveVolumeRoot(dir), "\\", "/")
 		out = append(out, estateListItem{
-			Name:        e.Name(),
+			Name:        id,
 			CompanyName: truth.CompanyName,
 			Size:        truth.Size,
 			Industry:    truth.Industry,
@@ -335,8 +384,42 @@ func listEstates(estatesDir string) ([]estateListItem, error) {
 			MusterCmd:   fmt.Sprintf(`muster scan --scope "%s/scope.json" --out "%s/posture.dsse.json"`, displayOut, displayOut),
 		})
 	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(estatesDir, e.Name())
+		if _, err := os.Stat(filepath.Join(dir, "truth.json")); err == nil {
+			addEstate(e.Name(), dir)
+			continue
+		}
+		// Check for --epochs sibling directories (<seq>/epoch-<d>)
+		if subs, err := os.ReadDir(dir); err == nil {
+			for _, sub := range subs {
+				if sub.IsDir() && strings.HasPrefix(sub.Name(), "epoch-") {
+					subDir := filepath.Join(dir, sub.Name())
+					addEstate(e.Name()+"__"+sub.Name(), subDir)
+				}
+			}
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+func resolveEstateDir(estatesDir, id string) string {
+	direct := filepath.Join(estatesDir, id)
+	if _, err := os.Stat(filepath.Join(direct, "truth.json")); err == nil {
+		return direct
+	}
+	if strings.Contains(id, "__") {
+		parts := strings.SplitN(id, "__", 2)
+		nested := filepath.Join(estatesDir, parts[0], parts[1])
+		if _, err := os.Stat(filepath.Join(nested, "truth.json")); err == nil {
+			return nested
+		}
+	}
+	return direct
 }
 
 func loadTruth(estateDir string) (model.TruthDocument, error) {

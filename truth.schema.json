@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g1163rt.ai/schemas/estate-factory/truth.v2.schema.json",
+  "title": "G1 Estate Factory Ground-Truth Document (truth.json)",
+  "description": "Versioned ground-truth contract emitted by G1 Estate Factory for multi-tool verification and grading (G1 Muster, SBOM/vulnerability scanners, CMDB reconcilers). Never contains private key material.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "synthetic_label",
+    "estate_name",
+    "company_name",
+    "domain",
+    "size",
+    "industry",
+    "seed",
+    "default_hygiene",
+    "epoch",
+    "base_port",
+    "live_cap",
+    "units",
+    "cas",
+    "summary",
+    "assets"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "2.0" },
+    "synthetic_label": { "type": "string" },
+    "estate_name": { "type": "string" },
+    "company_name": { "type": "string" },
+    "domain": { "type": "string" },
+    "size": { "type": "string", "enum": ["small", "mid", "fortune500"] },
+    "industry": {
+      "type": "string",
+      "enum": ["financial", "healthcare", "federal", "retail", "manufacturing", "tech", "generic"]
+    },
+    "seed": { "type": "string" },
+    "default_hygiene": { "type": "string", "enum": ["well-run", "typical", "neglected"] },
+    "epoch": { "type": "string", "format": "date-time" },
+    "epoch_offset_days": { "type": "integer", "minimum": 0 },
+    "sequence_id": { "type": "string" },
+    "base_port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+    "live_cap": { "type": "integer", "minimum": 1 },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "geography", "hygiene", "ca_id"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "geography": { "type": "string" },
+          "hygiene": { "type": "string", "enum": ["well-run", "typical", "neglected"] },
+          "is_acquired": { "type": "boolean" },
+          "ca_id": { "type": "string" }
+        }
+      }
+    },
+    "cas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "common_name", "org", "is_root", "key_type", "key_size", "not_before", "not_after"],
+        "properties": {
+          "id": { "type": "string" },
+          "common_name": { "type": "string" },
+          "org": { "type": "string" },
+          "unit": { "type": "string" },
+          "parent_id": { "type": "string" },
+          "is_root": { "type": "boolean" },
+          "is_acquired": { "type": "boolean" },
+          "key_type": { "type": "string" },
+          "key_size": { "type": "integer" },
+          "not_before": { "type": "string", "format": "date-time" },
+          "not_after": { "type": "string", "format": "date-time" },
+          "campaign_id": { "type": "string" }
+        }
+      }
+    },
+    "campaigns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "title", "description", "unit", "affected_count"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["replicated-misconfig", "expired-intermediate-ca", "weak-keygen-batch"] },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "unit": { "type": "string" },
+          "affected_count": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "drift_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "epoch_offset_days", "description"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["cert-aging", "incident", "remediation"] },
+          "epoch_offset_days": { "type": "integer" },
+          "asset_id": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["total_assets", "by_tier", "by_class", "by_category"],
+      "properties": {
+        "total_assets": { "type": "integer" },
+        "by_tier": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "by_class": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "by_category": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "by_campaign": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "divergent_count": { "type": "integer" },
+        "live_nodes": { "type": "integer" },
+        "fixture_hosts": { "type": "integer" },
+        "dormant_items": { "type": "integer" },
+        "ca_count": { "type": "integer" },
+        "campaign_count": { "type": "integer" },
+        "software_hosts": { "type": "integer" },
+        "total_packages": { "type": "integer" },
+        "vulnerable_packages": { "type": "integer" },
+        "declaration_errors": { "type": "integer" },
+        "scheduled_counts": { "type": "object", "additionalProperties": { "type": "integer" } }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "tier", "scope_id", "target", "category", "role", "unit", "env", "hygiene", "expected_class"],
+        "properties": {
+          "id": { "type": "string" },
+          "tier": { "type": "string", "enum": ["live", "fixture", "dormant"] },
+          "scope_id": { "type": "string" },
+          "target": { "type": "string" },
+          "category": { "type": "string" },
+          "role": { "type": "string" },
+          "unit": { "type": "string" },
+          "env": { "type": "string" },
+          "is_acquired": { "type": "boolean" },
+          "hygiene": { "type": "string" },
+          "schedule": { "type": "string" },
+          "reachable_in": { "type": "array", "items": { "type": "string" } },
+          "live_kind": { "type": "string" },
+          "port": { "type": "integer" },
+          "protocol": { "type": "string" },
+          "min_tls_version": { "type": "string" },
+          "kex_group": { "type": "string" },
+          "key_type": { "type": "string" },
+          "key_size": { "type": "integer" },
+          "sig_alg": { "type": "string" },
+          "not_before": { "type": "string", "format": "date-time" },
+          "not_after": { "type": "string", "format": "date-time" },
+          "expected_class": { "type": "string", "enum": ["pqc", "hybrid", "classical-only", "unknown"] },
+          "expected_exposure": { "type": "string" },
+          "divergent": { "type": "boolean" },
+          "linked_to": { "type": "string" },
+          "configured_class": { "type": "string" },
+          "observed_class": { "type": "string" },
+          "campaign_id": { "type": "string" },
+          "faults": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "software": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scope_id", "tier", "rel_path", "packages"],
+        "properties": {
+          "scope_id": { "type": "string" },
+          "tier": { "type": "string", "enum": ["live", "fixture", "dormant"] },
+          "rel_path": { "type": "string" },
+          "container_name": { "type": "string" },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "version", "purl", "ecosystem", "vulnerable"],
+              "properties": {
+                "name": { "type": "string" },
+                "version": { "type": "string" },
+                "purl": { "type": "string" },
+                "ecosystem": { "type": "string" },
+                "vulnerable": { "type": "boolean" },
+                "vuln_id": { "type": "string" },
+                "kev": { "type": "boolean" },
+                "severity": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "declaration_errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "asset_id", "scope_id", "claimed", "actual", "description"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["wrong-version", "phantom-host", "false-renewal", "omitted-asset"] },
+          "asset_id": { "type": "string" },
+          "scope_id": { "type": "string" },
+          "claimed": { "type": "string" },
+          "actual": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    }
+  }
+}

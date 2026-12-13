@@ -49,10 +49,15 @@ func Up(ctx context.Context, estateDir string, window model.ScheduleWindow) (str
 
 	// Brief readiness wait so live ports are accepting connections
 	time.Sleep(1500 * time.Millisecond)
+
+	// Register local discovery descriptor (~/.g1/estates/<estate-id>.json)
+	if _, err := WriteDiscovery(estateDir, window); err != nil {
+		return out, fmt.Errorf("live tier started but failed to write discovery descriptor: %w", err)
+	}
 	return out, nil
 }
 
-// Down cleanly removes all live containers, networks, and volumes for an estate.
+// Down cleanly removes all live containers, networks, volumes, and the local discovery descriptor.
 func Down(ctx context.Context, estateDir string) (string, error) {
 	composePath := filepath.Join(estateDir, "docker-compose.yml")
 	if _, err := os.Stat(composePath); err != nil {
@@ -67,6 +72,7 @@ func Down(ctx context.Context, estateDir string) (string, error) {
 		"down", "-v", "--remove-orphans",
 	}
 	out, err := runDocker(ctx, estateDir, args...)
+	_ = RemoveDiscovery(estateDir)
 	if err != nil {
 		return out, fmt.Errorf("docker compose down failed: %w\n%s", err, out)
 	}

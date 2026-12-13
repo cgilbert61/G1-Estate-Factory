@@ -4,6 +4,7 @@ package factory
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/cgilbert61/G1-Estate-Factory/internal/emitter"
 	"github.com/cgilbert61/G1-Estate-Factory/internal/grader"
@@ -47,6 +48,35 @@ func Build(cfg BuildConfig) (*EstatePlan, error) {
 		return nil, err
 	}
 	return plan, nil
+}
+
+// BuildSequence plans and emits a deterministic sequence of sibling estates (<out>/epoch-<d>)
+// for --epochs <d1,d2,...>, with deterministic port offsets (basePort + i*100) and drift.
+func BuildSequence(cfg BuildConfig, offsets []int) ([]*EstatePlan, error) {
+	if cfg.OutDir == "" {
+		return nil, fmt.Errorf("--out directory is required")
+	}
+	plans, err := planner.PlanSequence(cfg, offsets)
+	if err != nil {
+		return nil, err
+	}
+	for i, plan := range plans {
+		subOut := fmt.Sprintf("%s%cepoch-%d", cfg.OutDir, os.PathSeparator, offsets[i])
+		store, err := pki.Materialize(plan)
+		if err != nil {
+			return nil, fmt.Errorf("materialize PKI epoch-%d: %w", offsets[i], err)
+		}
+		ectx := &emitter.Context{
+			Plan:       plan,
+			PKI:        store,
+			OutDir:     subOut,
+			HostOutDir: runtime.ResolveVolumeRoot(subOut),
+		}
+		if err := emitter.RunAll(ectx, emitter.DefaultEmitters()...); err != nil {
+			return nil, fmt.Errorf("emit epoch-%d: %w", offsets[i], err)
+		}
+	}
+	return plans, nil
 }
 
 // Up starts the live-tier containers for a built estate in the given schedule window.

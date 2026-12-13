@@ -40,10 +40,11 @@ type ItemResult struct {
 	ObservedReach    bool              `json:"observed_reachable"`
 	Divergent        bool              `json:"divergent,omitempty"`
 	LinkedTo         string            `json:"linked_to,omitempty"`
+	CampaignID       string            `json:"campaign_id,omitempty"`
 	Reasons          []string          `json:"reasons,omitempty"`
 }
 
-// TierCounts summarizes found/missed/misclassified counts for one tier or class.
+// TierCounts summarizes found/missed/misclassified counts for one tier, class, or campaign.
 type TierCounts struct {
 	Total         int `json:"total"`
 	Found         int `json:"found"`
@@ -65,6 +66,7 @@ type Report struct {
 	Misclassified     int                   `json:"misclassified"`
 	ByTier            map[string]TierCounts `json:"by_tier"`
 	ByClass           map[string]TierCounts `json:"by_class"`
+	ByCampaign        map[string]TierCounts `json:"by_campaign,omitempty"`
 	Items             []ItemResult          `json:"items"`
 }
 
@@ -158,6 +160,7 @@ func Grade(payload model.MusterPosturePayload, truth model.TruthDocument, window
 			"classical-only": {},
 			"unknown":        {},
 		},
+		ByCampaign: map[string]TierCounts{},
 	}
 
 	// Index findings by scope_id + category for fast matching
@@ -207,6 +210,7 @@ func Grade(payload model.MusterPosturePayload, truth model.TruthDocument, window
 			ObservedReach:    matched != nil,
 			Divergent:        asset.Divergent,
 			LinkedTo:         asset.LinkedTo,
+			CampaignID:       asset.CampaignID,
 		}
 
 		// Derive expected expiry class dynamically from cert notAfter vs scan timestamp
@@ -317,6 +321,19 @@ func Grade(payload model.MusterPosturePayload, truth model.TruthDocument, window
 		}
 		rep.ByTier[string(asset.Tier)] = tcTier
 		rep.ByClass[asset.ExpectedClass] = tcClass
+		if asset.CampaignID != "" {
+			tcCamp := rep.ByCampaign[asset.CampaignID]
+			tcCamp.Total++
+			switch item.Status {
+			case StatusFound:
+				tcCamp.Found++
+			case StatusMissed:
+				tcCamp.Missed++
+			case StatusMisclassified:
+				tcCamp.Misclassified++
+			}
+			rep.ByCampaign[asset.CampaignID] = tcCamp
+		}
 	}
 
 	rep.Passed = rep.Missed == 0 && rep.Misclassified == 0
