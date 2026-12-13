@@ -16,12 +16,20 @@ jobs:
           go-version: '1.26'
       - name: Vet
         run: go vet -mod=vendor ./...
-      - name: Unit & Matrix Tests
+      - name: Unit, Matrix & v3 Acceptance Tests
         run: go test -mod=vendor -race ./...
       - name: Build Binary
-        run: CGO_ENABLED=0 go build -mod=vendor -trimpath -ldflags="-s -w" -o dist/estate-factory ./cmd/estate-factory
-      - name: Smoke Test Determinism
+        run: CGO_ENABLED=0 go build -mod=vendor -buildvcs=false -trimpath -ldflags="-s -w" -o dist/estate-factory ./cmd/estate-factory
+      - name: Smoke Test Determinism (Gate a)
         run: |
-          ./dist/estate-factory build --size small --industry financial --seed ci-smoke --epoch 2026-06-15 --out /tmp/est1
-          ./dist/estate-factory build --size small --industry financial --seed ci-smoke --epoch 2026-06-15 --out /tmp/est2
+          ./dist/estate-factory build --size mid --industry financial --seed ci-smoke --epoch 2026-06-15 --out /tmp/est1
+          ./dist/estate-factory build --size mid --industry financial --seed ci-smoke --epoch 2026-06-15 --out /tmp/est2
           diff -u /tmp/est1/truth.json /tmp/est2/truth.json
+      - name: Smoke Test Epoch Sequence (Gate c)
+        run: |
+          ./dist/estate-factory build --size small --industry financial --seed ci-seq --epoch 2026-06-15 --epochs 0,30,90 --out /tmp/est-seq
+          test -f /tmp/est-seq/epoch-0/truth.json
+          test -f /tmp/est-seq/epoch-30/truth.json
+          test -f /tmp/est-seq/epoch-90/truth.json
+          test -f /tmp/est-seq/epoch-0/declared.json
+          test -d /tmp/est-seq/epoch-0/software

@@ -1,0 +1,10 @@
+# Trivy configuration for G1 Estate Factory
+severity:
+  - CRITICAL
+  - HIGH
+  - MEDIUM
+exit-code: 0
+skip-dirs:
+  - .git
+  - estates
+  - dist

@@ -1,0 +1,9 @@
+title = "G1 Estate Factory Gitleaks Configuration"
+
+[allowlist]
+  description = "Allow vendored dependencies and synthetic test fixtures"
+  paths = [
+    '''vendor/.*''',
+    '''tests/.*''',
+    '''estates/.*''',
+  ]
