@@ -160,6 +160,30 @@ go test -mod=vendor -v -count=1 ./...
 
 ---
 
+## Testing Across the G1 Product Suite (Muster, Warrant & Manifest)
+
+Every generated estate is designed to exercise multiple G1 security products against a single shared ground truth (`truth.json` v2.0) without renting cloud infrastructure. When an estate is brought up via `estate-factory up`, it writes a lightweight discovery descriptor to `~/.g1/estates/<estate-id>.json` (paths only — never embedded truth data) so G1 tools can detect running local estates automatically.
+
+| G1 Product | Estate Artifacts Consumed | Ground Truth Section (`truth.json`) | Primary Test Scenarios |
+|---|---|---|---|
+| **[G1 Muster](https://github.com/cgilbert61/G1-Muster)** | `scope.json`, live TLS/SSH/OpenSSL containers (`127.0.0.1:18000+`), `hosts/`, `artifacts/`, `~/.g1/estates/<id>.json` | `assets[]`, `campaigns[]`, `cas[]`, `drift_events[]` | Post-quantum TLS (`X25519MLKEM768`) & SSH (`mlkem768x25519-sha256`) probing, legacy TLS 1.0/1.1 floors, cert expiry spread, `linked_to` config-vs-observed divergence, schedule windows (`--at`), fault campaigns, and CI-gateable grading via `estate-factory grade` |
+| **[G1 Warrant](https://github.com/cgilbert61/G1-Warrant)** | `software/<host-id>.sbom.json` (CycloneDX 1.6 PURL SBOMs), live-container mounted `sbom.json`, `--epochs 0,30,90` siblings | `software[]` (packages, PURLs, `vuln_id`, `kev`, `severity`), `drift_events[]` | Deterministic CVE/KEV detection across hygiene profiles (`well-run` / `typical` / `neglected`), vulnerable package triage across `small` → `fortune500` fleets, and multi-epoch remediation/regression drift |
+| **[G1 Manifest](https://github.com/cgilbert61/G1-Manifest)** | `declared.json` (claimed CMDB inventory), `scope.json`, `software/*.sbom.json`, `hosts/`, `--epochs 0,30,90` siblings | `declaration_errors[]`, `units[]`, `campaigns[]`, `drift_events[]` | Estate dependency graph construction, declared-vs-observed CMDB reconciliation (`wrong-version`, `phantom-host`, `false-renewal`, `omitted-asset`), acquired-subsidiary topology, and temporal graph drift across epochs |
+
+### 1. Testing with G1 Muster (Post-Quantum Cryptography Scanner & Grader)
+- **Auto-Discovery (G1 Muster v2.1.2+):** Run `estate-factory up --dir <estate-dir> --at daytime`. G1 Muster automatically detects `~/.g1/estates/<estate-id>.json` via `muster scan --estate <estate-id>` or the **Estate Selector** dropdown in the Muster Web GUI (including automatic `/pc-home` + `host.docker.internal` remapping in Docker).
+- **Direct Scope Scan & Grading:** Point `muster scan --scope <estate-dir>/scope.json --out <estate-dir>/posture.dsse.json` (zero hand edits), then run `estate-factory grade --record <estate-dir>/posture.dsse.json --truth <estate-dir>/truth.json --at daytime --verify-key <muster-keys.json>` (or click **Run Grade** in Estate Factory Tab 4, which auto-loads `posture.dsse.json` from the estate folder).
+
+### 2. Testing with G1 Warrant (Vulnerability, KEV & Containment Control Plane)
+- **SBOM & KEV Ingestion:** Feed the generated CycloneDX 1.6 PURL manifests in `<estate-dir>/software/*.sbom.json` (and the companion `sbom.json` mounted inside live containers) into G1 Warrant's extractor/ingestion pipeline to exercise OSV/KEV-class findings (`CVE-2024-6387`, `CVE-2023-38545`, `CVE-2021-44228`, `CVE-2023-44487`, `CVE-2024-3094`).
+- **Ground-Truth Verification & Multi-Epoch Drift:** Compare Warrant's detected vulnerable packages and containment decisions against `truth.json` (`software[]`), and use `--epochs 0,30,90` to test how Warrant handles newly introduced incidents and remediations over time.
+
+### 3. Testing with G1 Manifest (Estate Dependency Graph & CMDB Witness)
+- **Declared-vs-Observed Reconciliation:** Feed `<estate-dir>/declared.json` (explicitly labeled as synthetic CMDB claims — never evidence) alongside observed estate inputs (`scope.json`, `hosts/`, `software/*.sbom.json`) into G1 Manifest to verify that it surfaces all four seeded CMDB error classes: `wrong-version`, `phantom-host`, `false-renewal`, and `omitted-asset`.
+- **Ground-Truth Verification & Temporal Drift:** Validate Manifest's reconciliation findings against `truth.json` (`declaration_errors[]`), verify correlated fault campaigns (`campaigns[]`), and use `--epochs 0,30,90` to test graph diffing across aging certificates, new incidents, and remediations.
+
+---
+
 ## One-Click Automated Docker Installers (`install.bat` & `install.sh`)
 
 Launch the embedded Light-Mode Web GUI on **http://localhost:8090** with Docker-out-of-Docker (`ESTATE_HOST_DIR` + `~/.g1/estates` discovery mount) and automated `/healthz` polling:
