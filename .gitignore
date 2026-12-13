@@ -1,0 +1,26 @@
+# Compiled binaries and release artifacts
+/estate-factory
+/estate-factory.exe
+/tls-probe-server
+*.exe
+dist/
+bin/
+
+# Generated estates and local test outputs
+estates/
+out/
+coverage.out
+*.dsse.json
+muster-keys.json
+muster-pub.json
+
+# Private keys, certs, and bundles outside tests
+*.key
+*.pem
+*.der
+*.p12
+*.pfx
+
+# Local Go workspace override (never commit)
+go.work
+go.work.sum

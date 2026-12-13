@@ -1,0 +1,27 @@
+services:
+  estate-factory-gui:
+    image: g1-estate-factory:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: g1-estate-factory-gui
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ESTATE_GUI_PORT:-8090}:8090"
+    environment:
+      - ESTATE_HOST_DIR=${ESTATE_HOST_DIR:-./estates}
+      - ESTATE_CONTAINER_DIR=/estates
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${ESTATE_HOST_DIR:-./estates}:/estates
+    command:
+      - "gui"
+      - "--listen"
+      - ":8090"
+      - "--estates-dir"
+      - "/estates"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

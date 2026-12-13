@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1 Estate Factory — Synthetic Enterprise Generator &amp; Grader</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">G1</div>
+      <div>
+        <h1>G1 Estate Factory</h1>
+        <p class="subtitle">Synthetic Enterprise Cryptographic Estate Generator &amp; Grader &middot; G1163RT Security Labs</p>
+      </div>
+    </div>
+    <div class="status-pill" id="health-pill">Checking health...</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="build">1. Build Estate</button>
+    <button class="tab" data-tab="live">2. Live Tier Control</button>
+    <button class="tab" data-tab="explorer">3. Estate Explorer</button>
+    <button class="tab" data-tab="grade">4. Grade Record</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: BUILD ESTATE -->
+    <section id="tab-build" class="panel active">
+      <div class="card">
+        <h2>Generate Synthetic Enterprise Estate</h2>
+        <p class="hint">Deterministic, local-only enterprise estate with live containers, fixture host trees, dormant artifacts, Muster <code>scope.json</code>, and <code>truth.json</code>.</p>
+        <form id="build-form" class="grid-form">
+          <label>Estate Name (optional)
+            <input type="text" id="b-name" placeholder="auto: industry-size-seed" />
+          </label>
+          <label>Size
+            <select id="b-size">
+              <option value="small">small (~15 assets)</option>
+              <option value="mid" selected>mid (~120 assets)</option>
+              <option value="fortune500">fortune500 (~1,500 assets)</option>
+            </select>
+          </label>
+          <label>Industry
+            <select id="b-industry">
+              <option value="financial">financial</option>
+              <option value="healthcare">healthcare</option>
+              <option value="federal">federal</option>
+              <option value="retail">retail</option>
+              <option value="manufacturing">manufacturing</option>
+              <option value="tech">tech</option>
+              <option value="generic">generic</option>
+            </select>
+          </label>
+          <label>Seed (required)
+            <input type="text" id="b-seed" value="meridian-01" required />
+          </label>
+          <label>Hygiene (optional override)
+            <select id="b-hygiene">
+              <option value="">auto-default (from size + industry)</option>
+              <option value="well-run">well-run</option>
+              <option value="typical">typical</option>
+              <option value="neglected">neglected</option>
+            </select>
+          </label>
+          <label>Live Cap (optional)
+            <input type="number" id="b-livecap" min="4" max="60" placeholder="default by size" />
+          </label>
+          <label>Epoch (YYYY-MM-DD, optional)
+            <input type="text" id="b-epoch" placeholder="default: today UTC" />
+          </label>
+          <label>Base Port
+            <input type="number" id="b-baseport" value="18000" min="1024" max="60000" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn primary" id="b-submit">Build Estate</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="build-result" class="card hidden">
+        <div class="row-between">
+          <h3>Generated Estate Summary</h3>
+          <button class="btn secondary" id="copy-muster-btn">Copy <code>muster scan</code> Command</button>
+        </div>
+        <pre class="code-box" id="build-muster-cmd"></pre>
+        <div class="kpi-row" id="build-kpis"></div>
+        <h4>ESTATE.md</h4>
+        <pre class="doc-box" id="build-md"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE TIER CONTROL -->
+    <section id="tab-live" class="panel">
+      <div class="card">
+        <div class="row-between">
+          <h2>Live Tier Control (Docker Compose Profiles)</h2>
+          <button class="btn secondary" id="live-refresh-btn">Refresh</button>
+        </div>
+        <div class="toolbar">
+          <label>Estate
+            <select id="live-estate-select"></select>
+          </label>
+          <label>Schedule Window (--at)
+            <select id="live-window-select">
+              <option value="daytime">daytime (always only)</option>
+              <option value="overnight">overnight (always + window-overnight)</option>
+              <option value="dr">dr (always + window-dr)</option>
+            </select>
+          </label>
+          <button class="btn primary" id="live-up-btn">Start Live Tier (up)</button>
+          <button class="btn danger" id="live-down-btn">Stop &amp; Clean (down)</button>
+        </div>
+        <div id="live-msg" class="notice hidden"></div>
+        <div class="kpi-row" id="live-schedule-kpis"></div>
+
+        <h3>Running Containers</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Container</th><th>Service</th><th>State</th><th>Status</th><th>Ports</th></tr>
+            </thead>
+            <tbody id="live-containers-body"></tbody>
+          </table>
+        </div>
+
+        <h3>Declared Live Endpoint Port Map</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Endpoint ID</th><th>Address</th><th>Protocol</th><th>Stack</th><th>Role</th><th>Schedule Profile</th><th>Expected Class</th><th>Linked To</th></tr>
+            </thead>
+            <tbody id="live-ports-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ESTATE EXPLORER -->
+    <section id="tab-explorer" class="panel">
+      <div class="card">
+        <div class="row-between">
+          <h2>Estate Explorer (Ground Truth)</h2>
+          <div class="toolbar-inline">
+            <select id="exp-estate-select"></select>
+            <select id="exp-tier-filter">
+              <option value="">All Tiers</option>
+              <option value="live">live</option>
+              <option value="fixture">fixture</option>
+              <option value="dormant">dormant</option>
+            </select>
+            <select id="exp-class-filter">
+              <option value="">All Classes</option>
+              <option value="hybrid">hybrid</option>
+              <option value="classical-only">classical-only</option>
+              <option value="unknown">unknown</option>
+              <option value="pqc">pqc</option>
+            </select>
+            <label class="checkbox-inline"><input type="checkbox" id="exp-div-only" /> Divergent only</label>
+            <input type="text" id="exp-search" placeholder="Filter by target, role, fault..." />
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="subcard">
+            <h3>CA Hierarchy</h3>
+            <ul id="exp-ca-list" class="ca-list"></ul>
+          </div>
+          <div class="subcard">
+            <h3>Planted Divergences (<code>linked_to</code>)</h3>
+            <ul id="exp-div-list" class="ca-list"></ul>
+          </div>
+        </div>
+
+        <h3>Ground-Truth Assets (<span id="exp-count">0</span>)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Tier</th><th>Scope ID</th><th>Target</th><th>Category</th><th>Role / Unit</th><th>Class</th><th>NotAfter</th><th>Faults</th></tr>
+            </thead>
+            <tbody id="exp-assets-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: GRADE RECORD -->
+    <section id="tab-grade" class="panel">
+      <div class="card">
+        <h2>Grade G1 Muster Posture Record</h2>
+        <div class="toolbar">
+          <label>Estate
+            <select id="grade-estate-select"></select>
+          </label>
+          <label>Window (--at)
+            <select id="grade-window-select">
+              <option value="daytime">daytime</option>
+              <option value="overnight">overnight</option>
+              <option value="dr">dr</option>
+            </select>
+          </label>
+          <label>Upload posture.dsse.json
+            <input type="file" id="grade-file" accept=".json" />
+          </label>
+        </div>
+        <label class="full-label">Or paste <code>posture.dsse.json</code> content
+          <textarea id="grade-textarea" rows="7" placeholder='{"payloadType":"application/vnd.g1163rt.muster.posture.v1+json","payload":"...","signatures":[...]}'></textarea>
+        </label>
+        <div class="form-actions">
+          <button class="btn primary" id="grade-run-btn">Run Grade</button>
+          <button class="btn secondary hidden" id="grade-export-btn">Export JSON Report</button>
+        </div>
+      </div>
+
+      <div id="grade-result" class="card hidden">
+        <div class="row-between">
+          <h3 id="grade-verdict">Verdict</h3>
+          <span class="hint" id="grade-meta"></span>
+        </div>
+        <div class="kpi-row" id="grade-kpis"></div>
+        <div class="split-grid">
+          <div class="subcard">
+            <h4>By Tier</h4>
+            <table><thead><tr><th>Tier</th><th>Total</th><th>Found</th><th>Missed</th><th>Misclassified</th></tr></thead><tbody id="grade-tier-body"></tbody></table>
+          </div>
+          <div class="subcard">
+            <h4>By Expected Class</h4>
+            <table><thead><tr><th>Class</th><th>Total</th><th>Found</th><th>Missed</th><th>Misclassified</th></tr></thead><tbody id="grade-class-body"></tbody></table>
+          </div>
+        </div>
+        <h4>Per-Finding Results</h4>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Status</th><th>Tier</th><th>Scope ID</th><th>Target</th><th>Category</th><th>Expected &rarr; Observed</th><th>Derived Expiry</th><th>Details</th></tr>
+            </thead>
+            <tbody id="grade-items-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
